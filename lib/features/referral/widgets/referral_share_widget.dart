@@ -210,7 +210,7 @@ class _ReferralShareWidgetState extends State<ReferralShareWidget> {
           child: TextButton.icon(
             onPressed: () => _shareNative(context),
             icon: const Icon(Icons.share_rounded, size: 18),
-            label: Text('More share options (Email / SMS / Telegram…)',
+            label: Text('More share options (Email / SMS…)',
                 style: TextStyle(
                     color: widget.theme.subtitleColor, fontSize: 11)),
           ),

@@ -13510,7 +13510,7 @@ grayed-out icon for species with no recorded benchmark.
 
 Item #7 of the v4.4 to-do: add a native platform share button to every
 Digital Trophy Room entry so a hunter can broadcast a harvest dispatch to
-WhatsApp / Telegram / Email / SMS via the OS share sheet, with a clean,
+WhatsApp / Email / SMS via the OS share sheet, with a clean,
 engaging composed message.
 
 ### Dependency verification
@@ -13555,7 +13555,7 @@ engaging composed message.
   - `shareTrophy(trophy, {subject})` -- thin platform wrapper: composes the
     message and calls `Share.share(message, subject: 'My JagSpoor
     Trophy!')` to activate the native mobile platform share sheet
-    (WhatsApp, Telegram, Email, SMS). Returns whether the share
+    (WhatsApp, Email, SMS). Returns whether the share
     invocation completed without throwing; a platform error is swallowed
     and reported as `false` so the caller can surface a fallback
     snackbar. `defaultSubject` is exposed for tests.

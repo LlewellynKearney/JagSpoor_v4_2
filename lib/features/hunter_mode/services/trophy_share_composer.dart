@@ -12,8 +12,8 @@ import 'package:share_plus/share_plus.dart';
 /// trophy document — fully unit-testable with no Flutter / platform plugins.
 /// [shareTrophy] is the thin platform wrapper that hands the composed message
 /// (and, when available, the actual trophy photo file) to `share_plus` to
-/// activate the native mobile platform share sheet (WhatsApp, Telegram,
-/// Email, SMS, etc.).
+/// activate the native mobile platform share sheet (WhatsApp, Email, SMS,
+/// etc.).
 class TrophyShareComposer {
   TrophyShareComposer._();
 
@@ -105,7 +105,7 @@ Shared via JagSpoor App''';
   ///
   /// When the trophy has a photo, the actual image file is shared alongside
   /// the formatted text caption via `Share.shareXFiles` (so WhatsApp /
-  /// Telegram / Email attach the image). When there is no photo (or the
+  /// Email attach the image). When there is no photo (or the
   /// photo cannot be resolved to a local file), falls back to a text-only
   /// `Share.share`.
   ///

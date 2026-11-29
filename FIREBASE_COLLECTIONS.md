@@ -18,7 +18,6 @@ Document Structure:
   email: string,
   displayName: string,
   role: "hunter" | "outfitter" | "admin",
-  telegramId: string?,           // Telegram bot integration
   createdAt: timestamp,
   updatedAt: timestamp,
   // Hunter-specific
