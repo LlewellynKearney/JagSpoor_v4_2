@@ -24,7 +24,23 @@ if (!fs.existsSync(buildDir)) {
   console.log('[prepare_hosting] build/web does not exist yet, skipping');
   process.exit(0);
 }
-const allowed = ['.well-known', 'r', 'privacy', 'delete-account', '404.html'];
+// Auxiliary paths staged next to the Flutter build. The public marketing pages
+// (home/pricing/terms/privacy/refunds/contact) are plain static directories, so
+// Firebase Hosting serves them directly from exact-match static content and the
+// SPA catch-all rewrite never sees them. Flutter index.html stays untouched.
+const allowed = [
+  '.well-known',
+  'r',
+  'landing',
+  'home',
+  'pricing',
+  'terms',
+  'privacy',
+  'refunds',
+  'contact',
+  'delete-account',
+  '404.html',
+];
 let staged = 0;
 for (const item of allowed) {
   const src = path.join(publicDir, item);
