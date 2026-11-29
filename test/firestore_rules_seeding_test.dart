@@ -122,9 +122,18 @@ void main() {
   // The server-owned entitlement fields are guarded by CHANGE DETECTION
   // (not key presence) — see the `entitlement fields` group below.
   group('users/{userId} profile write contract (hotfix)', () {
-    test('users read = isSignedIn()', () {
+    test('users read = owner-scoped or admin (audit H1/H2)', () {
       final block = _blockFor(rules, 'users');
-      expect(block, contains('allow read: if isSignedIn()'));
+      // The bare `allow read: if isSignedIn();` (any signed-in user could read
+      // EVERY account) was replaced with a party-scoped read.
+      expect(block, isNot(contains('allow read: if isSignedIn();')));
+      expect(
+        block,
+        contains(
+          'allow read: if (isSignedIn() && request.auth.uid == userId) '
+          '|| isAdmin();',
+        ),
+      );
     });
 
     test('users write = owner-scoped signed-in (creation + merge-updates)', () {

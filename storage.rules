@@ -92,13 +92,32 @@ service firebase.storage {
       allow write: if request.auth != null && request.auth.uid == uid;
     }
 
-    // Permit signatures — `permit_signatures/{permitId}/`. Either party
-    // (hunter or outfitter) may upload their signature for a permit they
-    // are party to; both are authenticated, so writes are scoped to signed-in
-    // users (the permitId is a doc id, not a uid, so owner-scoping on uid is
-    // not applicable here).
+    // Permit signatures — `permit_signatures/{permitId}/`. (Audit S7.)
+    //
+    // Previously ANY authenticated user could write here (the permitId is a
+    // doc id, not a uid, so there was no path segment to owner-scope on).
+    // The write is now restricted to the OUTFITTER WHO OWNS THE PERMIT (the
+    // permit document's `outfitterId`) plus admins, mirroring the
+    // `veld_permits` owner-only posture.
+    //
+    // Firebase Storage rules cannot run Firestore queries, but they DO
+    // support the cross-service `firestore.get()` accessor. The venison
+    // permit manager writes the permit document into
+    // `outfitter_venison_permits/{permitId}` FIRST and uploads the
+    // signatures SECOND, so the document always exists when a signature is
+    // written. The owning outfitter (whose uid equals `outfitterId`) — and
+    // only they — may upload; a stranger is denied. Reads stay authenticated
+    // because BOTH parties render the captured signatures on the permit
+    // details sheet / PDF (locking reads to the owner would break the
+    // hunter's view).
     match /permit_signatures/{permitId}/{allPaths=**} {
-      allow write: if request.auth != null;
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (
+        request.auth.token.admin == true ||
+        firestore.get(
+          /databases/(default)/documents/outfitter_venison_permits/$(permitId)
+        ).data.outfitterId == request.auth.uid
+      );
     }
 
     // Bug-report screenshot attachments — `bug_report_attachments/{uid}/`.

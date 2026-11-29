@@ -195,7 +195,16 @@ void main() {
         usersBlock,
         contains('allow write: if isSignedIn() && request.auth.uid == userId'),
       );
-      expect(usersBlock, contains('allow read: if isSignedIn()'));
+      // Reads are party-scoped (owner + admin) — the old open read was removed
+      // (audit H1/H2).
+      expect(usersBlock, isNot(contains('allow read: if isSignedIn();')));
+      expect(
+        usersBlock,
+        contains(
+          'allow read: if (isSignedIn() && request.auth.uid == userId) '
+          '|| isAdmin();',
+        ),
+      );
     });
   });
 }

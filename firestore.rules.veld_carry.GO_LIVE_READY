@@ -28,6 +28,9 @@
 //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stock/{entryId}
 //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/plantedAreas/{areaId}
 //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/predators/{predatorId}
+//   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stockHistory/{movementId}
+//   users/{outfitterUid}/farms/{farmId}/stockHistory/{movementId}
+//   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/rainfall/{month}
 //   users/{outfitterUid}/farms/{farmId}/permits/{permitId}
 //
 // These paths are the authoritative contract (see `VeldCarryRepository.campPath`
@@ -216,6 +219,53 @@
       // segment.
       allow create, update: if isVeldOwner(outfitterUid)
         && request.resource.data.campId == campId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // [MERGE] stockHistory (per-camp ledger) — owner full read/write;
+    // hunter read via the camp allow-list; NO hunter write.
+    // ═════════════════════════════════════════════════════════════════════
+    //
+    // `recordStockMovement` writes the SAME movement payload (whose `campId`
+    // is the PRIMARY camp) into the history of EVERY affected camp, so a
+    // `campId == path campId` guard would deny the destination row of an
+    // inter-camp transfer. The integrity guard is `farmId`, not `campId`.
+    match /users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stockHistory/{movementId} {
+      allow read: if isVeldOwner(outfitterUid)
+        || isAllowedCamper(outfitterUid, farmId, campId);
+
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.farmId == farmId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // [MERGE] stockHistory (farm-level mirror) — owner full read/write.
+    // ═════════════════════════════════════════════════════════════════════
+    //
+    // No camp in this path, so the camp allow-list cannot be resolved; the
+    // mirror is never read by a hunter (`getStockMovements` requires
+    // ownership), so it is owner-only.
+    match /users/{outfitterUid}/farms/{farmId}/stockHistory/{movementId} {
+      allow read: if isVeldOwner(outfitterUid);
+
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.farmId == farmId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // [MERGE] rainfall (per-camp monthly log) — owner full read/write;
+    // hunter read via the camp allow-list; NO hunter write.
+    // ═════════════════════════════════════════════════════════════════════
+    match /users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/rainfall/{month} {
+      allow read: if isVeldOwner(outfitterUid)
+        || isAllowedCamper(outfitterUid, farmId, campId);
+
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.campId == campId
+        && request.resource.data.farmId == farmId;
       allow delete: if isVeldOwner(outfitterUid);
     }
 

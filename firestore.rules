@@ -68,7 +68,14 @@ service cloud.firestore {
         && sensitiveFieldUnchanged('idNumber')
         && sensitiveFieldUnchanged('idPassportNumber')
         && sensitiveFieldUnchanged('hunterStatus')
-        && sensitiveFieldUnchanged('provincialPermits');
+        && sensitiveFieldUnchanged('provincialPermits')
+        // Location (home / farm GPS coordinates) is treated as PII: it must
+        // live only in the owner-only `users/{uid}/private/profile` document,
+        // exactly like the health / ID fields above. This blocks a client from
+        // (re-)publishing a hunter's coordinates to every signed-in user while
+        // still allowing a legacy copy to be deleted during migration.
+        && sensitiveFieldUnchanged('latitude')
+        && sensitiveFieldUnchanged('longitude');
     }
 
     // Owner-or-admin scope for strictly private user data collections.
@@ -151,7 +158,18 @@ service cloud.firestore {
     // Delete: the owner may delete their own profile document (GDPR account
     // deletion via AccountDeletionService, which batch-deletes users/{uid}).
     match /users/{userId} {
-      allow read: if isSignedIn();
+      // Read: the account owner and admins ONLY (audit H1/H2).
+      // Previously `isSignedIn()` let ANY signed-in user read EVERY user's
+      // document (email, phone, address, farm name, ...). Reads are now
+      // party-scoped:
+      //   • the owner (request.auth.uid == userId) — own profile + dashboard;
+      //   • an admin (Admin Portal user list / metrics).
+      // A cross-user booking-relationship check is NOT expressible here:
+      // Firestore rules cannot query the `bookings` collection to test whether
+      // a booking exists between the caller and the target uid (a rule can
+      // only `get()` a single known document). See the report for the
+      // caller-side reads that relied on the old open read.
+      allow read: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
       // Owner-scoped write: the user may maintain their own profile document
       // (role, displayName, medical info, FCM tokens, etc.). The server-owned
       // entitlement / trial fields (`isPremium`, `premiumExpiry`,
@@ -351,9 +369,13 @@ service cloud.firestore {
       allow read: if isSignedIn() && request.auth.uid == entitlementId;
       allow write: if false;
     }
-    match /users {
-      allow list: if isSignedIn();
-    }
+    // Collection-level `match /users { allow list: if isSignedIn(); }` was
+    // REMOVED (audit H2): it let any signed-in user enumerate every account.
+    // The Admin Portal user list / metrics run as an admin, and the
+    // `allow read: if ... || isAdmin()` grant on `match /users/{userId}` above
+    // already serves an admin's collection list/count queries. A non-admin
+    // list is denied because it cannot prove every document belongs to the
+    // caller.
 
     // ── Google Play purchase records ─────────────────────────────────────
     // One document per (uid, productId) written by `PlayPurchaseRecorder` when
@@ -986,6 +1008,9 @@ service cloud.firestore {
     //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stock/{entryId}
     //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/plantedAreas/{areaId}
     //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/predators/{predatorId}
+    //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stockHistory/{movementId}
+    //   users/{outfitterUid}/farms/{farmId}/stockHistory/{movementId}
+    //   users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/rainfall/{month}
     //   users/{outfitterUid}/farms/{farmId}/permits/{permitId}
     //
     // Posture: no public read anywhere; no hunter write anywhere; predators are
@@ -1038,6 +1063,58 @@ service cloud.firestore {
       // A planted area may never claim a campId other than its own path segment.
       allow create, update: if isVeldOwner(outfitterUid)
         && request.resource.data.campId == campId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // stockHistory (per-camp movement ledger) — audit H3. Owner full
+    // read/write; hunter read via the camp allow-list; NO hunter write.
+    //
+    // `VeldCarryRepository.recordStockMovement` writes the SAME movement
+    // payload (whose `campId` is the PRIMARY camp) into the history of EVERY
+    // camp it affects — a `moved_in` / `moved_out` transfer writes a source
+    // AND a destination history row. A `campId == path campId` guard would
+    // therefore DENY the destination row and break transfers live, so the
+    // integrity guard here is `farmId == farmId` (present on every movement),
+    // not `campId`. `getStockMovements` (owner-only) reads this path.
+    match /users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/stockHistory/{movementId} {
+      allow read: if isVeldOwner(outfitterUid)
+        || isAllowedCamper(outfitterUid, farmId, campId);
+
+      // A history row may never claim a farm other than its own path segment.
+      // (campId is intentionally NOT enforced — see the note above.)
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.farmId == farmId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // stockHistory (farm-level mirror) — audit H3. Owner full read/write.
+    // `recordStockMovement` writes the same movement once at the farm level so
+    // the farm-wide history is a single read. There is no camp in this path,
+    // so the camp allow-list cannot be resolved here; this mirror is never
+    // read by a hunter (`getStockMovements` requires ownership), so it is
+    // owner-only.
+    match /users/{outfitterUid}/farms/{farmId}/stockHistory/{movementId} {
+      allow read: if isVeldOwner(outfitterUid);
+
+      // A farm history row may never claim a farm other than its own path
+      // segment.
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.farmId == farmId;
+      allow delete: if isVeldOwner(outfitterUid);
+    }
+
+    // rainfall (per-camp monthly log) — audit H3. Owner full read/write;
+    // hunter read via the camp allow-list; NO hunter write. The document id
+    // IS the `YYYY-MM` month key.
+    match /users/{outfitterUid}/farms/{farmId}/veldCamps/{campId}/rainfall/{month} {
+      allow read: if isVeldOwner(outfitterUid)
+        || isAllowedCamper(outfitterUid, farmId, campId);
+
+      // A rainfall row may never claim a campId / farmId other than its own
+      // path segments.
+      allow create, update: if isVeldOwner(outfitterUid)
+        && request.resource.data.campId == campId
+        && request.resource.data.farmId == farmId;
       allow delete: if isVeldOwner(outfitterUid);
     }
 

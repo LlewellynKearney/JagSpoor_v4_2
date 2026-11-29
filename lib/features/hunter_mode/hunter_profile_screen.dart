@@ -268,6 +268,10 @@ class _HunterProfileScreenState extends State<HunterProfileScreen> {
         // updatedAt) is normalised via `parseTimestamp` — a Firestore
         // Timestamp, DateTime, ISO string or epoch int all resolve safely.
         final profile = HunterProfile.fromMap(data);
+        // Location (PII) now lives in the owner-only private document; fall
+        // back to a legacy public copy only on the first load after upgrade.
+        final privateLat = (privateData['latitude']?.toString() ?? '').trim();
+        final privateLng = (privateData['longitude']?.toString() ?? '').trim();
         setState(() {
           _firstNameController.text = profile.firstName;
           _lastNameController.text = profile.lastName;
@@ -277,8 +281,10 @@ class _HunterProfileScreenState extends State<HunterProfileScreen> {
           _emailController.text = profile.email;
           _addressController.text = profile.address;
           _farmNameController.text = profile.farmName;
-          _latitudeController.text = profile.latitude;
-          _longitudeController.text = profile.longitude;
+          _latitudeController.text =
+              privateLat.isNotEmpty ? privateLat : profile.latitude;
+          _longitudeController.text =
+              privateLng.isNotEmpty ? privateLng : profile.longitude;
           // POPIA-sensitive fields: read from the owner-only private
           // document, falling back to a legacy public copy on the first load
           // after the upgrade (the next save migrates it).
@@ -492,8 +498,9 @@ class _HunterProfileScreenState extends State<HunterProfileScreen> {
         'email': _emailController.text.trim(),
         'address': _addressController.text.trim(),
         'farmName': _farmNameController.text.trim(),
-        'latitude': _latitudeController.text.trim(),
-        'longitude': _longitudeController.text.trim(),
+        // NOTE: `latitude` / `longitude` are deliberately NOT on the
+        // cross-user-readable directory. GPS coordinates are PII and live in
+        // the owner-only `users/{uid}/private/profile` document (audit H1).
         'profileImageUrl': _profileImageUrl,
         'updatedAt': FieldValue.serverTimestamp(),
       };
@@ -508,6 +515,9 @@ class _HunterProfileScreenState extends State<HunterProfileScreen> {
         'hunterStatus': _hunterStatusController.text.trim(),
         'provincialPermits': _provincialPermitsController.text.trim(),
         'hasFirstAid': _hasFirstAid,
+        // Location (PII) — owner-only (audit H1).
+        'latitude': _latitudeController.text.trim(),
+        'longitude': _longitudeController.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
@@ -521,6 +531,10 @@ class _HunterProfileScreenState extends State<HunterProfileScreen> {
       final legacyFieldCleanup = {
         for (final f in SensitivePersonalInformation.allSensitiveFields)
           f: FieldValue.delete(),
+        // Location (PII) legacy copies on the public directory — removed on
+        // the next save and now kept in the owner-only private document.
+        'latitude': FieldValue.delete(),
+        'longitude': FieldValue.delete(),
       };
 
       await userRef
