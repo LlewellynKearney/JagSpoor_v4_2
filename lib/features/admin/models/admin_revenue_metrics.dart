@@ -8,11 +8,11 @@ import 'admin_user_metrics.dart';
 /// monthly-recurring contribution ([kHunterYearlyMrrZar] /
 /// [kOutfitterYearlyMrrZar]) is the annual amount divided by 12 and rounded to
 /// cents, exactly as the brief specifies (349.99 / 12 = 29.17 and
-/// 2999.99 / 12 = 250.00).
+/// 2999.90 / 12 = 250.00).
 const double kHunterMonthlyZar = 34.99;
 const double kHunterYearlyZar = 349.99;
 const double kOutfitterMonthlyZar = 299.99;
-const double kOutfitterYearlyZar = 2999.99;
+const double kOutfitterYearlyZar = 2999.90;
 
 /// The monthly-recurring contribution of a yearly subscriber (annual / 12,
 /// rounded to cents).

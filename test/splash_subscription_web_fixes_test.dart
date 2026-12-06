@@ -299,7 +299,7 @@ void main() {
       expect(find.text('Outfitter Monthly'), findsOneWidget);
       expect(find.text('Outfitter Yearly'), findsOneWidget);
       expect(find.text('R 299.99/month'), findsOneWidget);
-      expect(find.text('R 2999.99/year'), findsOneWidget);
+      expect(find.text('R 2999.90/year'), findsOneWidget);
 
       // Below-the-fold: the CTA + trust footer.
       await scrollToBottom(tester);

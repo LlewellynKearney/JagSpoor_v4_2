@@ -270,7 +270,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// The Yearly plan amount, VAT inclusive.
   ///
   /// Taken from the client plan catalog (the mirror of the server
-  /// `PAYFAST_PLAN_CATALOG`): R349.99 (hunter) / R2999.99 (outfitter). The
+  /// `PAYFAST_PLAN_CATALOG`): R349.99 (hunter) / R2999.90 (outfitter). The
   /// server is the authority for the actual charge; this is only the display
   /// figure.
   double get _yearlyAmount => _yearlyPlan.amountZar;
@@ -1677,7 +1677,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// Renders the active mode's tier pricing as TWO stacked plan cards —
   /// **Monthly** and **Yearly** — so both prices are always visible
   /// (R34.99/month AND R349.99/year for hunters; R299.99/month AND
-  /// R2999.99/year for outfitters). Tapping a card selects that billing cycle
+  /// R2999.90/year for outfitters). Tapping a card selects that billing cycle
   /// (it drives the order summary + the highlighted PayFast button). Only the
   /// active tier (Hunter or Outfitter) is shown — the other tier is hidden.
   ///

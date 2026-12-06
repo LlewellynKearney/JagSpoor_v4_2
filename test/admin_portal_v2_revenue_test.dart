@@ -27,7 +27,7 @@ void main() {
       expect(kHunterMonthlyZar, 34.99);
       expect(kHunterYearlyZar, 349.99);
       expect(kOutfitterMonthlyZar, 299.99);
-      expect(kOutfitterYearlyZar, 2999.99);
+      expect(kOutfitterYearlyZar, 2999.90);
       // MRR = annual / 12 rounded to cents.
       expect(kHunterYearlyMrrZar, 29.17);
       expect(kOutfitterYearlyMrrZar, 250.00);

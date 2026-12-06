@@ -41,7 +41,7 @@ void main() {
       'hunter_monthly': 34.99,
       'hunter_yearly': 349.99,
       'outfitter_monthly': 299.99,
-      'outfitter_yearly': 2999.99,
+      'outfitter_yearly': 2999.90,
     });
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(

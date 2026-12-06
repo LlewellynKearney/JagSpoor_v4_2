@@ -127,7 +127,7 @@ class AdminRevenuePage extends StatelessWidget {
               'payment is off-platform (EFT / cash), so no booking amount is '
               'reported as revenue. Snapshot "as of now" (ignores the date '
               'filter). Prices: hunter R34.99/mo · R349.99/yr (MRR R29.17) · '
-              'outfitter R299.99/mo · R2999.99/yr (MRR R250.00).',
+              'outfitter R299.99/mo · R2999.90/yr (MRR R250.00).',
         ),
       ],
     );

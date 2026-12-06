@@ -268,7 +268,7 @@ void main() {
         (SubscriptionTier.hunter, BillingCycle.monthly, 34.99),
         (SubscriptionTier.hunter, BillingCycle.yearly, 349.99),
         (SubscriptionTier.outfitter, BillingCycle.monthly, 299.99),
-        (SubscriptionTier.outfitter, BillingCycle.yearly, 2999.99),
+        (SubscriptionTier.outfitter, BillingCycle.yearly, 2999.90),
       ];
       for (final (tier, cycle, amount) in cases) {
         final r = AlternativeBillingService.buildReport(
@@ -329,7 +329,7 @@ void main() {
           .recordAlternativeBillingTransaction(
         tier: SubscriptionTier.outfitter,
         cycle: BillingCycle.yearly,
-        amountZar: 2999.99,
+        amountZar: 2999.90,
       );
       final data = (await fake
               .collection(AlternativeBillingService.reportsCollection)

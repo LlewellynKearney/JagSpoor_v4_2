@@ -11,7 +11,7 @@ import 'package:jagspoor/features/subscription/services/subscription_pricing.dar
 ///
 /// FINAL PRICING (VAT inclusive):
 ///   Hunter Monthly R34.99 · Hunter Yearly R349.99
-///   Outfitter Monthly R299.99 · Outfitter Yearly R2999.99
+///   Outfitter Monthly R299.99 · Outfitter Yearly R2999.90
 ///
 /// Only the ACTIVE role's two plans render (never the other role's).
 void main() {
@@ -81,7 +81,7 @@ void main() {
       expect(find.text('OUTFITTER MONTHLY'), findsOneWidget);
       expect(find.text('OUTFITTER YEARLY'), findsOneWidget);
       expect(find.text('R 299.99/month'), findsOneWidget);
-      expect(find.text('R 2999.99/year'), findsOneWidget);
+      expect(find.text('R 2999.90/year'), findsOneWidget);
     });
 
     testWidgets('renders nothing off the web when not forced', (tester) async {
@@ -181,7 +181,7 @@ void main() {
       expect(
           BillingPlans.monthlyFor(SubscriptionTier.outfitter).amountZar, 299.99);
       expect(BillingPlans.forTier(SubscriptionTier.outfitter).last.amountZar,
-          2999.99);
+          2999.90);
     });
   });
 }

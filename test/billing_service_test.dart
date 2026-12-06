@@ -39,7 +39,7 @@ void main() {
       expect(
           BillingPlans.monthlyFor(SubscriptionTier.outfitter).amountZar, 299.99);
       expect(BillingPlans.forTier(SubscriptionTier.outfitter).last.amountZar,
-          2999.99);
+          2999.90);
     });
 
     test('byId resolves a known plan and rejects unknown ids', () {

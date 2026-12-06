@@ -89,7 +89,7 @@ void main() {
       expect(find.text('R 349.99/year'), findsOneWidget);
       // The other role's prices never render.
       expect(find.text('R 299.99/month'), findsNothing);
-      expect(find.text('R 2999.99/year'), findsNothing);
+      expect(find.text('R 2999.90/year'), findsNothing);
       expect(find.text('After a 30-day free trial'), findsWidgets);
 
       // The promo section sits below the tier cards on the 800x600 test
@@ -115,7 +115,7 @@ void main() {
       expect(find.text('Outfitter Monthly'), findsOneWidget);
       expect(find.text('Outfitter Yearly'), findsOneWidget);
       expect(find.text('R 299.99/month'), findsOneWidget);
-      expect(find.text('R 2999.99/year'), findsOneWidget);
+      expect(find.text('R 2999.90/year'), findsOneWidget);
       // The hunter cards are hidden completely in Outfitter Mode.
       expect(find.byKey(const ValueKey('tierCard_hunter_monthly')),
           findsNothing);
@@ -273,7 +273,7 @@ void main() {
 
       await scrollTo(tester, find.byKey(const ValueKey('checkoutTotalCard')));
       expect(find.text('Then yearly (outfitter) · incl. VAT'), findsOneWidget);
-      expect(find.text('R 2999.99'), findsOneWidget);
+      expect(find.text('R 2999.90'), findsOneWidget);
     });
   });
 

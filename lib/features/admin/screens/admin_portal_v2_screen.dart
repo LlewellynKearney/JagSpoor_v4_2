@@ -1355,7 +1355,7 @@ class _AdminPortalV2ScreenState extends State<AdminPortalV2Screen> {
               'date filter). Booking payment is handled off-platform '
               '(EFT / cash), so no booking amount is reported as revenue. '
               'Prices: hunter R34.99/mo · R349.99/yr (MRR R29.17) · outfitter '
-              'R299.99/mo · R2999.99/yr (MRR R250.00).',
+              'R299.99/mo · R2999.90/yr (MRR R250.00).',
               style: TextStyle(color: widget.theme.subtitleColor, fontSize: 11),
             ),
           ),

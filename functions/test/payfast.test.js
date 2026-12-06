@@ -48,7 +48,7 @@ test("plan catalog: hunter + outfitter monthly/yearly at the Option-A prices", (
   assert.strictEqual(PAYFAST_PLAN_CATALOG.hunter_monthly.amountZar, 34.99);
   assert.strictEqual(PAYFAST_PLAN_CATALOG.hunter_yearly.amountZar, 349.99);
   assert.strictEqual(PAYFAST_PLAN_CATALOG.outfitter_monthly.amountZar, 299.99);
-  assert.strictEqual(PAYFAST_PLAN_CATALOG.outfitter_yearly.amountZar, 2999.99);
+  assert.strictEqual(PAYFAST_PLAN_CATALOG.outfitter_yearly.amountZar, 2999.90);
   assert.strictEqual(PAYFAST_PLAN_CATALOG.hunter_monthly.months, 1);
   assert.strictEqual(PAYFAST_PLAN_CATALOG.hunter_yearly.months, 12);
 });
@@ -65,7 +65,7 @@ test("plan catalog: recurring amount, frequency (3=monthly/6=yearly) + cycles 0"
     },
     outfitter_yearly: {
       freq: 6,
-      amt: 2999.99,
+      amt: 2999.90,
       name: "JagSpoor Outfitter Yearly",
     },
   };

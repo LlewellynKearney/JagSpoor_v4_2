@@ -88,7 +88,7 @@ class BillingPlans {
           planId: '${tier.key}_yearly',
           tier: tier,
           cycle: BillingCycle.yearly,
-          amountZar: tier == SubscriptionTier.outfitter ? 2999.99 : 349.99,
+          amountZar: tier == SubscriptionTier.outfitter ? 2999.90 : 349.99,
           itemName: 'JagSpoor ${_roleLabel(tier)} — Yearly',
         ),
       ];

@@ -12,7 +12,7 @@ import 'billing_service.dart';
 /// subscriptions through PayFast. This widget renders the TWO plans for the
 /// given [tier] —
 ///  * Hunter:    `HUNTER MONTHLY` R34.99 and `HUNTER YEARLY` R349.99, or
-///  * Outfitter: `OUTFITTER MONTHLY` R299.99 and `OUTFITTER YEARLY` R2999.99.
+///  * Outfitter: `OUTFITTER MONTHLY` R299.99 and `OUTFITTER YEARLY` R2999.90.
 ///
 /// Each button asks the `createPayFastPayment` callable for the signed form
 /// and launches the hosted checkout ([BillingService.payWithPlanId]). The

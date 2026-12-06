@@ -26,7 +26,7 @@ pattern: fetch ONCE, aggregate LOCALLY. Revenue is a point-in-time snapshot
 | Hunter Monthly | R34.99 | R34.99 |
 | Hunter Yearly | R349.99 | R349.99 / 12 = **R29.17** |
 | Outfitter Monthly | R299.99 | R299.99 |
-| Outfitter Yearly | R2999.99 | R2999.99 / 12 = **R250.00** |
+| Outfitter Yearly | R2999.90 | R2999.90 / 12 = **R250.00** |
 
 These are the FINAL, VAT-inclusive charges (Option A). The constants live in
 `admin_revenue_metrics.dart` (`kHunterMonthlyZar` … `kOutfitterYearlyMrrZar`)

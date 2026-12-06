@@ -21287,12 +21287,11 @@ returned `token_unavailable`. The owner has now created + ACTIVATED:
   stop with a red, actionable snackbar (never a silent "pending"); the Play
   flow shows a clear error when the product is missing / has no offer token.
 
-### Prices (unchanged)
+### Prices
 Hunter Monthly R34.99 · Hunter Yearly R349.99 · Outfitter Monthly R299.99 ·
-Outfitter Yearly **R2999.99** in the repo (`billing_plans.dart`,
-`plans.ts`, admin metrics). NOTE: the brief says R2999.90 for the Play
-product — a 9-cent discrepancy to reconcile in the Play Console; NO price
-was changed in code.
+Outfitter Yearly **R2999.90** (`billing_plans.dart`, `plans.ts`, admin
+metrics + tests). Aligned to the ACTIVE Play Console product in a follow-up
+commit (2026-12-06); the other three prices were not touched.
 
 ### Tests
 - NEW `test/yearly_play_products_test.dart` (14): Play id mapping (no
@@ -21322,4 +21321,4 @@ shim at `~/bin/unzip`; `pubspec.lock` drift from `pub get` reverted.
 - Deploy `functions` (`npx firebase-tools deploy --only functions`) so the
   server accepts the yearly ids; until deployed a yearly purchase is
   verified with `invalid-argument: Unknown product id`.
-- Reconcile Outfitter Yearly: Play Console R2999.90 vs app R2999.99.
+- Outfitter Yearly is R2999.90 in both Play Console and the app catalog.
