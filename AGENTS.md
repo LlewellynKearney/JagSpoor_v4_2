@@ -21230,3 +21230,96 @@ sum, both isolated in pure helpers (`VeldCampMapLayout`,
 - MODIFIED: `lib/features/veld_carry/veld_carry_repository.dart`,
   `lib/features/veld_carry/ui/veld_carry_hunter_view_screen.dart`,
   `lib/features/veld_carry/ui/veld_carry_camp_list_screen.dart`, `AGENTS.md`.
+
+## FIX -- Yearly Play products: `token_unavailable` (added 2026-12-06)
+
+Branch `fix/yearly-play-products` (base `main` @ `73a4c3c`). **NOT merged,
+NOT pushed.**
+
+### Root cause
+Play Console only had the MONTHLY products. The app offered Yearly but Play
+had no yearly product, so `queryProductDetails` never returned one, no
+offer/base-plan token was resolved, and the alternative-billing token call
+returned `token_unavailable`. The owner has now created + ACTIVATED:
+`jagspoor_hunter_yearly` (R349.99) and `jagspoor_outfitter_yearly`
+(R2999.90) — Play now has 4 active products.
+
+### Product id mapping (the fix)
+- **Play ids carry NO `_payfast` suffix.** The four Play products are
+  `jagspoor_hunter_monthly`, `jagspoor_hunter_yearly`,
+  `jagspoor_outfitter_monthly`, `jagspoor_outfitter_yearly`.
+- **PayFast / Firestore alternative SKUs DO carry `_payfast`**:
+  `jagspoor_hunter_monthly_payfast`, `jagspoor_hunter_yearly_payfast`,
+  `jagspoor_outfitter_monthly_payfast`, `jagspoor_outfitter_yearly_payfast`
+  (`AlternativeBillingService.alternativeSkuFor`). Existing names — nothing
+  invented.
+- The app now REQUESTS Play with the Play id and REPORTS to Firestore /
+  PayFast with the `_payfast` SKU. No `_payfast` id is ever sent to Play.
+
+### What changed
+- `subscription_pricing.dart`: `monthlyCycleKey` / `yearlyCycleKey`,
+  `playProductIdForCycle(cycle)` (Play id), `allPlayProductIds` (all 4),
+  `fromPlayProductId` (tier from monthly OR yearly), and
+  `cycleKeyFromPlayProductId` / `isKnownPlayProductId`. `playProductId` is
+  kept as the MONTHLY id for legacy callers.
+- `play_billing_service.dart`: `productIds` = all four; new
+  `loadProductCatalog()` returns `Map<String, PlayProduct>` keyed by Play
+  product id (monthly + yearly); `purchaseProductForCycle(tier, cycle)` buys
+  the exact cycle and returns false (never falls back to monthly) when the
+  yearly product is absent / has no offer token; `loadProducts()` now
+  prefers monthly (legacy callers); `subscriptionCenterUrlFor(tier)` is
+  tier-aware. Test seams: `productCatalogForTesting`.
+- `subscription_screen.dart`: `_products` is keyed by Play product id;
+  `_playProductFor(cycle)` / `_activeProduct` resolve the SELECTED cycle;
+  `_subscribe` uses the selected product (fallback
+  `purchaseProductForCycle`); purchase verification + recorder use
+  `purchase.productID` (the ACTUAL product, monthly or yearly), not the
+  monthly id. VAT display switched to Option A (`fromInclusive`, no
+  `×1.15` gross-up).
+- `paywall_screen.dart`: loads the full catalog, resolves the monthly
+  product by id, and verifies with `purchase.productID`.
+- `functions/src/entitlement.ts`: `GOOGLE_PLAY_PRODUCTS` now lists all four;
+  `getPlayPurchaseInfo` prefers the API-reported `lineItems[0].productId`;
+  the tier is derived from `startsWith("jagspoor_outfitter")` so a YEARLY
+  outfitter purchase is not mis-classified as hunter; entitlement stores the
+  resolved product id.
+- Token flow: monthly + yearly share ONE flow. A null/empty token is a hard
+  stop with a red, actionable snackbar (never a silent "pending"); the Play
+  flow shows a clear error when the product is missing / has no offer token.
+
+### Prices (unchanged)
+Hunter Monthly R34.99 · Hunter Yearly R349.99 · Outfitter Monthly R299.99 ·
+Outfitter Yearly **R2999.99** in the repo (`billing_plans.dart`,
+`plans.ts`, admin metrics). NOTE: the brief says R2999.90 for the Play
+product — a 9-cent discrepancy to reconcile in the Play Console; NO price
+was changed in code.
+
+### Tests
+- NEW `test/yearly_play_products_test.dart` (14): Play id mapping (no
+  `_payfast`), `fromPlayProductId` monthly+yearly, cycle resolution,
+  `allPlayProductIds`, PayFast SKUs keep `_payfast`, `loadProductCatalog`
+  queries all four and keys by id, yearly purchase for BOTH tiers buys the
+  yearly product + its offer token, legacy `purchaseProduct` buys monthly,
+  a missing yearly product refuses (no monthly fallback), and a
+  SubscriptionScreen widget test proving the selected cycle drives the
+  product (yearly with no offer token disables the CTA while monthly stays
+  purchasable).
+- `functions/test/entitlement.test.js`: product list now the four ids.
+- Billing suite: **246 tests pass** (yearly + offer-token + alternative
+  billing + play compliance + subscription screen + paywall + recorder +
+  purchases sync + revenue).
+- `flutter analyze lib test`: **0 errors, 0 warnings** (334 infos, all
+  pre-existing style/`avoid_print` hints).
+- `cd functions && npm run build` clean; `node --test test/entitlement.test.js`
+  **13/13**, `test/alternative_billing.test.js` **24/24**.
+
+### Env
+Flutter **3.44.9** downloaded to `/workspace/sdk/flutter`; a Python `unzip`
+shim at `~/bin/unzip`; `pubspec.lock` drift from `pub get` reverted.
+
+### Operator notes
+- Play Console must have the 4 products ACTIVE (owner has done this).
+- Deploy `functions` (`npx firebase-tools deploy --only functions`) so the
+  server accepts the yearly ids; until deployed a yearly purchase is
+  verified with `invalid-argument: Unknown product id`.
+- Reconcile Outfitter Yearly: Play Console R2999.90 vs app R2999.99.

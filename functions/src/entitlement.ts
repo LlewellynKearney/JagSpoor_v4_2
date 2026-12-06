@@ -44,10 +44,20 @@ export const SUBSCRIPTION_SOURCE_TRIAL = "trial";
 
 export const PACKAGE_NAME = "za.co.jagspoor.app";
 
-/** Monthly Google Play subscription products (authoritative package id). */
+/**
+ * Google Play subscription products (authoritative package id).
+ *
+ * Play owns FOUR separate products — monthly AND yearly for each tier. The
+ * yearly products must be listed here or `validateGooglePlayPurchase` rejects
+ * a legitimate yearly purchase with `invalid-argument: Unknown product id`.
+ * The `_payfast` ids are the alternative-billing catalogue and are NOT Play
+ * products.
+ */
 export const GOOGLE_PLAY_PRODUCTS = [
   "jagspoor_hunter_monthly",
+  "jagspoor_hunter_yearly",
   "jagspoor_outfitter_monthly",
+  "jagspoor_outfitter_yearly",
 ] as const;
 
 /** Subscription source type stored on the entitlement. */
@@ -265,6 +275,13 @@ export async function getPlayPurchaseInfo(
     const data = res.data ?? {};
     const lineItems = Array.isArray(data.lineItems) ? data.lineItems : [];
     const lineItem = lineItems[0] ?? {};
+    // Prefer the product id Google Play reports for the purchase — it is the
+    // authoritative one and disambiguates monthly vs yearly even if a client
+    // sent the wrong id.
+    const apiProductId =
+      typeof lineItem.productId === "string" && lineItem.productId
+        ? lineItem.productId
+        : productId;
     const expiryTimeRaw =
       lineItem.expiryTime != null ? String(lineItem.expiryTime) : null;
     const expiryTimeMs = expiryTimeRaw != null ? Date.parse(expiryTimeRaw) : null;
@@ -278,7 +295,7 @@ export async function getPlayPurchaseInfo(
       state === "SUBSCRIPTION_STATE_EXPIRED";
 
     return {
-      productId,
+      productId: apiProductId,
       expiryTimeMs: expiryTimeMs != null && !Number.isNaN(expiryTimeMs) ? expiryTimeMs : null,
       state: active ? 1 : cancelled ? 2 : 0,
       autoRenewing: active,
@@ -352,13 +369,19 @@ export const validateGooglePlayPurchase = onCall(
     }
 
     const premiumExpiry = new Date(expiryMs);
-    const tier = productId === "jagspoor_outfitter_monthly" ? "outfitter" : "hunter";
+    // Tier from the ACTUAL product id (monthly OR yearly). Matching only the
+    // monthly outfitter id mis-classified a yearly outfitter purchase as
+    // hunter.
+    const resolvedProductId = info.productId || productId;
+    const tier = resolvedProductId.startsWith("jagspoor_outfitter")
+      ? "outfitter"
+      : "hunter";
 
     await writeEntitlement(uid, {
       isPremium: true,
       premiumExpiry,
       subscriptionSource: SUBSCRIPTION_SOURCE_GOOGLE_PLAY,
-      subscriptionProduct: productId,
+      subscriptionProduct: resolvedProductId,
       subscriptionPlayPurchaseToken: purchaseToken,
       subscriptionStatus: "active",
       subscriptionTier: tier,
@@ -374,7 +397,7 @@ export const validateGooglePlayPurchase = onCall(
       isPremium: true,
       premiumExpiry: premiumExpiry.toISOString(),
       subscriptionSource: SUBSCRIPTION_SOURCE_GOOGLE_PLAY,
-      subscriptionProduct: productId,
+      subscriptionProduct: resolvedProductId,
     };
   }
 );

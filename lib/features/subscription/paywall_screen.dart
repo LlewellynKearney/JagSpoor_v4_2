@@ -74,7 +74,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   /// The resolved Play catalog for the app's tiers. Held so the purchase flow
   /// can launch with the base-plan offer token resolved at catalog load.
-  Map<SubscriptionTier, PlayProduct> _products = const {};
+  /// The live Play catalog keyed by **Play product id** (monthly + yearly).
+  Map<String, PlayProduct> _products = const {};
 
   /// True while the Play catalog query is in flight (after billing support is
   /// confirmed) — gates the SUBSCRIBE button so it can never launch before the
@@ -334,12 +335,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
   /// outcome. Never throws.
   Future<void> _verifyPurchase(PurchaseDetails purchase) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final tier = SubscriptionTier.fromPlayProductId(purchase.productID);
     try {
       final result = await EntitlementService.instance
           .verifyGooglePlayPurchase(
         purchaseToken: purchase.verificationData.serverVerificationData,
-        productId: tier.playProductId,
+        // The ACTUAL purchased product (monthly OR yearly), never the monthly
+        // product id substituted for a yearly purchase.
+        productId: purchase.productID,
       );
       if (!mounted) return;
       setState(() => _paymentPending = false);
@@ -389,9 +391,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
     // known.
     if (mounted) setState(() => _catalogLoading = true);
     try {
-      final products = await PlayBillingService.instance.loadProducts();
+      final products = await PlayBillingService.instance.loadProductCatalog();
       if (!mounted) return;
-      final product = products[_tier];
+      final product = products[_tier.playProductIdForCycle(
+        SubscriptionTier.monthlyCycleKey,
+      )];
       setState(() {
         _products = products;
         _catalogLoading = false;
@@ -410,7 +414,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   /// The Play catalog entry for the active tier, or null when it has not
   /// loaded / is not configured in the Play Console.
-  PlayProduct? get _activeProduct => _products[_tier];
+  PlayProduct? get _activeProduct => _products[_tier.playProductIdForCycle(
+        SubscriptionTier.monthlyCycleKey,
+      )];
 
   /// Whether the SUBSCRIBE button is enabled: held disabled while the catalog
   /// is loading, and — once loaded — until the active product carries the

@@ -4,6 +4,7 @@ import 'package:in_app_purchase_android/billing_client_wrappers.dart'
     show BillingChoiceMode;
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
+import '../../billing/billing_plans.dart';
 import 'subscription_pricing.dart';
 
 /// Pure detection helpers for the Google Play Billing error surface.
@@ -227,6 +228,11 @@ class PlayBillingService {
   @visibleForTesting
   static Map<SubscriptionTier, PlayProduct>? productsForTesting;
 
+  /// Test seam: a canned catalog keyed by Play product id, so the cycle-aware
+  /// monthly + yearly lookups can be asserted without the platform plugin.
+  @visibleForTesting
+  static Map<String, PlayProduct>? productCatalogForTesting;
+
   /// Test seam: replaces [queryPastPurchases] so the `itemAlreadyOwned`
   /// recovery path can be exercised without the Android billing plugin.
   @visibleForTesting
@@ -287,6 +293,7 @@ class PlayBillingService {
   static void resetTestSeams() {
     billingForTesting = null;
     productsForTesting = null;
+    productCatalogForTesting = null;
     pastPurchasesForTesting = null;
     restoreForTesting = null;
     completePurchaseForTesting = null;
@@ -309,41 +316,53 @@ class PlayBillingService {
     }
   }
 
-  /// The set of product ids the app subscribes to.
-  Set<String> get productIds =>
-      SubscriptionTier.values.map((t) => t.playProductId).toSet();
+  /// The set of Play product ids the app subscribes to — BOTH cycles for
+  /// BOTH tiers (`jagspoor_hunter_monthly`, `jagspoor_hunter_yearly`,
+  /// `jagspoor_outfitter_monthly`, `jagspoor_outfitter_yearly`).
+  ///
+  /// Play owns four separate subscription products. Querying only the monthly
+  /// ids is what made a yearly purchase fail with `token_unavailable`: Play was
+  /// never asked for the yearly product, so no offer token was resolved.
+  Set<String> get productIds => SubscriptionTier.allPlayProductIds;
 
   /// Streams every purchase event (including restored purchases) so the
   /// caller can update entitlement UI reactively.
   Stream<List<PurchaseDetails>> get purchaseStream => _billing.purchaseStream;
 
-  /// Loads the Hunter + Outfitter subscription product details from the Play
-  /// Billing catalog via [queryProductDetails].
+  /// Loads the FULL Play subscription catalog, keyed by **Play product id**.
   ///
-  /// Returns a map keyed by [SubscriptionTier]. A tier is absent when its
-  /// product id is not configured in the Play Console (only in store, dev,
-  /// reviewer builds) so the caller degrades gracefully.
+  /// The four products are distinct Play subscription ids
+  /// (`jagspoor_hunter_monthly`, `jagspoor_hunter_yearly`,
+  /// `jagspoor_outfitter_monthly`, `jagspoor_outfitter_yearly`), so the map
+  /// must be keyed by the id — collapsing to one entry per tier would silently
+  /// drop the yearly product and make a yearly purchase fail with
+  /// `token_unavailable` (Play was never asked for it).
   ///
-  /// **Google Play returns ONE [GooglePlayProductDetails] per base plan / offer
-  /// per subscription product** (e.g. a `monthly` and a `yearly` base plan both
-  /// surface under `jagspoor_hunter_monthly`). This collapses them to a single
-  /// entry per tier, preferring the FIRST catalog entry that carries a usable
-  /// offer token — the one the purchase flow can actually launch.
-  Future<Map<SubscriptionTier, PlayProduct>> loadProducts() async {
-    final canned = productsForTesting;
-    if (canned != null) return canned;
+  /// When the plugin returns several base-plan rows for the SAME product id
+  /// (older catalogues that modelled monthly/yearly as base plans), they
+  /// collapse to one entry, preferring a row that carries a usable offer
+  /// token.
+  Future<Map<String, PlayProduct>> loadProductCatalog() async {
+    final cannedCatalog = productCatalogForTesting;
+    if (cannedCatalog != null) return cannedCatalog;
+    final cannedTiers = productsForTesting;
+    if (cannedTiers != null) {
+      return <String, PlayProduct>{
+        for (final product in cannedTiers.values) product.productId: product,
+      };
+    }
     final response = await _billing.queryProductDetails(productIds);
-    final result = <SubscriptionTier, PlayProduct>{};
+    final result = <String, PlayProduct>{};
     for (final details in response.productDetails) {
       final tier = SubscriptionTier.fromPlayProductId(details.id);
       final candidate = PlayProduct.fromProductDetails(tier, details);
-      final existing = result[tier];
+      final existing = result[details.id];
       // First entry wins, EXCEPT an entry without an offer token is upgraded
       // by a later entry that has one (the duplicate base-plan rows the plugin
       // emits must not shadow a launchable offer).
       if (existing == null ||
           (!existing.isPurchasable && candidate.isPurchasable)) {
-        result[tier] = candidate;
+        result[details.id] = candidate;
       }
     }
     if (result.isEmpty && response.notFoundIDs.isNotEmpty) {
@@ -355,32 +374,68 @@ class PlayBillingService {
     return result;
   }
 
-  /// Launches the Google Play Billing purchase flow for [tier]. Returns false
-  /// when the product has not been configured in the Play Console, has no
-  /// ACTIVE base plan (no offer token), or the purchase could not be initiated
-  /// (e.g. billing unavailable).
+  /// Loads the per-tier catalog, preferring each tier's MONTHLY product (with
+  /// the yearly product as a fallback when only it is configured).
+  ///
+  /// Retained for the callers that only deal with the monthly plan (the
+  /// paywall + the legacy purchase recorder path). The subscription screen
+  /// uses [loadProductCatalog] so it can offer BOTH cycles.
+  Future<Map<SubscriptionTier, PlayProduct>> loadProducts() async {
+    final catalog = await loadProductCatalog();
+    final result = <SubscriptionTier, PlayProduct>{};
+    for (final tier in SubscriptionTier.values) {
+      final monthly = catalog[tier.playProductIdForCycle(
+        SubscriptionTier.monthlyCycleKey,
+      )];
+      final yearly = catalog[tier.playProductIdForCycle(
+        SubscriptionTier.yearlyCycleKey,
+      )];
+      final chosen = monthly ?? yearly;
+      if (chosen != null) result[tier] = chosen;
+    }
+    return result;
+  }
+
+  /// Launches the Google Play Billing purchase flow for [tier] on [cycle].
+  ///
+  /// Resolves the product for the EXACT cycle (Play product id, never the
+  /// `_payfast` alternative id). Returns false when the product has not been
+  /// configured in the Play Console, has no ACTIVE base plan (no offer token),
+  /// or the purchase could not be initiated (e.g. billing unavailable).
   ///
   /// The result of the purchase is delivered asynchronously through
   /// [purchaseStream]; consumers should listen there and complete the
   /// purchase with [completePurchase].
-  Future<bool> purchaseProduct(SubscriptionTier tier) async {
-    final Map<SubscriptionTier, PlayProduct> products;
+  Future<bool> purchaseProductForCycle(
+    SubscriptionTier tier,
+    BillingCycle cycle,
+  ) async {
+    final productId = tier.playProductIdForCycle(cycle.key);
+    final Map<String, PlayProduct> catalog;
     try {
-      products = await loadProducts();
+      catalog = await loadProductCatalog();
     } catch (e) {
-      debugPrint('PlayBillingService.loadProducts failed: $e');
+      debugPrint('PlayBillingService.loadProductCatalog failed: $e');
       return false;
     }
-    final product = products[tier];
+    final product = catalog[productId];
     if (product == null) {
       debugPrint(
-        'PlayBillingService: product ${tier.playProductId} not found in the '
-        'Play catalog — is it configured in the Play Console?',
+        'PlayBillingService: product $productId not found in the Play '
+        'catalog — is it configured + ACTIVE in the Play Console?',
       );
       return false;
     }
     return buyProduct(product);
   }
+
+  /// Launches the Google Play Billing purchase flow for [tier]'s MONTHLY plan.
+  ///
+  /// Monthly-only convenience wrapper (the paywall + legacy callers). The
+  /// subscription screen calls [purchaseProductForCycle] so a yearly selection
+  /// buys the yearly Play product.
+  Future<bool> purchaseProduct(SubscriptionTier tier) =>
+      purchaseProductForCycle(tier, BillingCycle.monthly);
 
   /// Launches the purchase flow for an already-loaded [product].
   ///
@@ -514,8 +569,12 @@ class PlayBillingService {
 
   /// Deep link URL for the user to manage / cancel their subscription inside
   /// Google Play (policy-compliant: Play handles recurring billing).
-  String subscriptionCenterUrlFor(SubscriptionTier tier) =>
-      '$playStoreSubscriptionsBase${tier.playProductId}&package=za.co.jagspoor.app';
+  String subscriptionCenterUrlFor(
+    SubscriptionTier tier, {
+    BillingCycle cycle = BillingCycle.monthly,
+  }) =>
+      '$playStoreSubscriptionsBase'
+      '${tier.playProductIdForCycle(cycle.key)}&package=za.co.jagspoor.app';
 
   /// Enables Google Play **User Choice Billing** on the native BillingClient.
   ///

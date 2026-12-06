@@ -19,10 +19,12 @@ test("entitlement constants are exported", () => {
   assert.equal(ent.PACKAGE_NAME, "za.co.jagspoor.app");
 });
 
-test("google play product ids match the app catalog", () => {
+test("google play product ids match the app catalog (monthly + yearly)", () => {
   assert.deepEqual([...ent.GOOGLE_PLAY_PRODUCTS].sort(), [
     "jagspoor_hunter_monthly",
+    "jagspoor_hunter_yearly",
     "jagspoor_outfitter_monthly",
+    "jagspoor_outfitter_yearly",
   ]);
 });
 

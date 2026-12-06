@@ -21,25 +21,77 @@ enum SubscriptionTier {
 
   String get key => name;
 
-  /// The Google Play Billing product id backing this tier.
+  /// Canonical billing-cycle keys used to build the Play product ids.
+  static const String monthlyCycleKey = 'monthly';
+  static const String yearlyCycleKey = 'yearly';
+
+  /// The Google Play Billing product id backing the **monthly** plan.
   ///
-  /// These SkuDetails ids must be created in the Google Play Console under
-  /// the same application id (`za.co.jagspoor.app`), configured as
+  /// Play has a SEPARATE subscription product for the yearly plan — see
+  /// [playProductIdForCycle]. This getter is retained for the callers that
+  /// only ever deal with the monthly plan (the paywall, and the monthly
+  /// fallback in the purchase recorder).
+  ///
+  /// These product ids must be created in the Google Play Console under the
+  /// same application id (`za.co.jagspoor.app`), configured as
   /// *Subscriptions*. The sale price lives in the Play Console base plan
   /// (the charge truth) and must match the Admin Portal
   /// `admin_config/pricing` amounts — the VAT-inclusive control-plane
   /// defaults are R 34.99 / R 299.99 per month (Option A: the listed price is
   /// the final charge; 15% VAT is absorbed out of it).
-  String get playProductId => switch (this) {
-        SubscriptionTier.hunter => 'jagspoor_hunter_monthly',
-        SubscriptionTier.outfitter => 'jagspoor_outfitter_monthly',
+  String get playProductId => playProductIdForCycle(monthlyCycleKey);
+
+  /// The Google Play Billing product id for [cycle] (`monthly` / `yearly`).
+  ///
+  /// **Play product ids carry NO `_payfast` suffix.** The four Play products
+  /// are:
+  ///  * `jagspoor_hunter_monthly`
+  ///  * `jagspoor_hunter_yearly`
+  ///  * `jagspoor_outfitter_monthly`
+  ///  * `jagspoor_outfitter_yearly`
+  ///
+  /// The `_payfast` ids (`jagspoor_hunter_yearly_payfast` …) are the
+  /// ALTERNATIVE-billing (PayFast) catalogue ids and must NEVER be sent to
+  /// Google Play — Play returns `token_unavailable` / not-found for an id it
+  /// does not own. [BillingCycle] resolution and the PayFast report SKU are
+  /// kept separate on purpose (see `AlternativeBillingService.alternativeSkuFor`).
+  String playProductIdForCycle(String cycle) {
+    final normalized = (cycle).trim().toLowerCase() == yearlyCycleKey
+        ? yearlyCycleKey
+        : monthlyCycleKey;
+    return 'jagspoor_${name}_$normalized';
+  }
+
+  /// Every Play subscription product id the app subscribes to (monthly +
+  /// yearly for both tiers).
+  static Set<String> get allPlayProductIds => <String>{
+        for (final tier in SubscriptionTier.values)
+          for (final cycle in const [monthlyCycleKey, yearlyCycleKey])
+            tier.playProductIdForCycle(cycle),
       };
 
-  /// Resolves the billing tier from a Play Billing product id.
-  static SubscriptionTier fromPlayProductId(String? productId) =>
-      productId == SubscriptionTier.outfitter.playProductId
-          ? SubscriptionTier.outfitter
-          : SubscriptionTier.hunter;
+  /// Resolves the billing tier from a Play Billing product id (monthly OR
+  /// yearly). Unknown ids fall back to [SubscriptionTier.hunter] (the cheaper
+  /// tier) so a caller never over-charges by default.
+  static SubscriptionTier fromPlayProductId(String? productId) {
+    final id = (productId ?? '').trim().toLowerCase();
+    return id.contains('outfitter')
+        ? SubscriptionTier.outfitter
+        : SubscriptionTier.hunter;
+  }
+
+  /// Resolves the billing cycle key (`monthly` / `yearly`) from a Play
+  /// product id, or null when the id is not a recognised Play product.
+  static String? cycleKeyFromPlayProductId(String? productId) {
+    final id = (productId ?? '').trim().toLowerCase();
+    if (id.endsWith('_yearly')) return yearlyCycleKey;
+    if (id.endsWith('_monthly')) return monthlyCycleKey;
+    return null;
+  }
+
+  /// Whether [productId] is one of the four Play subscription products.
+  static bool isKnownPlayProductId(String? productId) =>
+      allPlayProductIds.contains((productId ?? '').trim().toLowerCase());
 }
 
 /// How long the free trial granted to newly registered standard accounts

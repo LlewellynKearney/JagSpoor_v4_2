@@ -89,7 +89,17 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// state — the subscribe button is disabled and a "payment pending" notice
   /// is shown until the store confirms or cancels (v1.0.12 hotfix).
   bool _paymentPending = false;
-  Map<SubscriptionTier, PlayProduct> _products = const {};
+
+  /// The live Play catalog, keyed by **Play product id** so the monthly and
+  /// yearly products for the active tier are both available. Keying by tier
+  /// would drop the yearly product and make a yearly purchase fail with
+  /// `token_unavailable`.
+  Map<String, PlayProduct> _products = const {};
+
+  /// The live Play product for a billing cycle of the active tier, or null
+  /// when it has not loaded / is not configured in the Play Console.
+  PlayProduct? _playProductFor(BillingCycle cycle) =>
+      _products[_tier.playProductIdForCycle(cycle.key)];
 
   /// True while the Play catalog query is in flight (after billing support is
   /// confirmed). Drives the loading state so the SUBSCRIBE button is never
@@ -214,7 +224,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// the previous `exVat * 1.15` treatment is what produced R40.24 for a
   /// R34.99 base plan.
   double? get _playInclVat {
-    final product = _products[_tier];
+    // The monthly amount is driven by the monthly Play product; the yearly
+    // display amount comes from the client plan catalog (`_yearlyAmount`).
+    final product = _playProductFor(BillingCycle.monthly);
     if (product == null) return null;
     return SubscriptionVatPrice.fromInclusive(
       product.rawPrice,
@@ -225,7 +237,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// The live Play catalog amount resolved to its VAT breakdown, or null when
   /// no product has loaded (the control-plane amount is then shown instead).
   SubscriptionVatPrice? get _playVatPrice {
-    final product = _products[_tier];
+    final product = _playProductFor(BillingCycle.monthly);
     if (product == null) return null;
     return SubscriptionVatPrice.fromInclusive(
       product.rawPrice,
@@ -239,7 +251,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// final VAT-inclusive charge, so they are compared directly via the shared
   /// [PlayPriceReconciliation].
   bool get _hasPriceDivergence {
-    final product = _products[_tier];
+    final product = _playProductFor(BillingCycle.monthly);
     final admin = _adminFallbackPrice;
     if (product == null || admin == null || admin <= 0) return false;
     return !PlayPriceReconciliation.compare(
@@ -431,11 +443,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       debugPrint('SubscriptionScreen: billing availability check failed: $e');
       supported = false;
     }
-    Map<SubscriptionTier, PlayProduct> products = const {};
+    Map<String, PlayProduct> products = const {};
     if (supported) {
       if (mounted) setState(() => _catalogLoading = true);
       try {
-        products = await PlayBillingService.instance.loadProducts();
+        // Load ALL four Play products (monthly + yearly per tier) so the
+        // yearly plan has a real product + offer token to purchase.
+        products = await PlayBillingService.instance.loadProductCatalog();
       } catch (e) {
         debugPrint('SubscriptionScreen: loadProducts failed: $e');
       }
@@ -461,7 +475,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   /// The Play catalog entry for the active tier, or null when it has not
   /// loaded / is not configured in the Play Console.
-  PlayProduct? get _activeProduct => _products[_tier];
+  PlayProduct? get _activeProduct => _playProductFor(_selectedCycle);
 
   /// Whether the SUBSCRIBE button is enabled.
   ///
@@ -598,7 +612,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       // catalog load); fall back to the by-tier lookup when it is absent.
       final launched = product != null
           ? await PlayBillingService.instance.buyProduct(product)
-          : await PlayBillingService.instance.purchaseProduct(_tier);
+          : await PlayBillingService.instance
+              .purchaseProductForCycle(_tier, _selectedCycle);
       if (!mounted) return;
       if (!launched) {
         messenger?.showSnackBar(
@@ -948,10 +963,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   ///     can report it to the Play Developer API and Google's service fee can
   ///     be invoiced.
   ///
-  /// A missing token never blocks the checkout: the transaction is logged as
-  /// `token_unavailable` for manual reporting instead. The subscription itself
-  /// is granted by the `payfastNotify` ITN webhook, which stamps
-  /// `payfast_alternative` because the server marks this checkout as
+  /// A missing token STOPS the checkout with a clear, actionable error: Google
+  /// Play requires the token before the alternative payment is taken, and an
+  /// unreportable transaction must not be started silently. (The same rule
+  /// applies to the monthly AND yearly plans — both use this one flow.) The
+  /// subscription itself is granted by the `payfastNotify` ITN webhook, which
+  /// stamps `payfast_alternative` because the server marks this checkout as
   /// alternative billing.
   Future<void> _subscribeViaPayFastAlternative(
       ScaffoldMessengerState? messenger) async {
@@ -979,6 +996,27 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (mounted) setState(() => _isCreatingToken = false);
 
     try {
+      // A missing token is a hard stop for the alternative flow: Google Play
+      // requires the external transaction token BEFORE the alternative payment
+      // is taken, and without it the transaction cannot be reported. Surface a
+      // clear, actionable error instead of silently launching an unreportable
+      // checkout (the previous behaviour recorded `token_unavailable` while
+      // showing the user a green "opening checkout" message).
+      if (token == null || token.trim().isEmpty) {
+        messenger?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Google Play did not return an alternative-billing token, so the '
+              'PayFast checkout cannot be started. Please try again, or choose '
+              'Google Play as your payment method.',
+            ),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 6),
+          ),
+        );
+        return;
+      }
+
       // Step 2 — launch the PayFast checkout, flagged as alternative billing
       // so the ITN stamps `payfast_alternative`.
       final result = await BillingService.instance.pay(
@@ -1100,7 +1138,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             final result = await EntitlementService.instance
                 .verifyGooglePlayPurchase(
               purchaseToken: token,
-              productId: tier.playProductId,
+              // The ACTUAL product that was purchased (monthly OR yearly).
+              // Sending `tier.playProductId` (monthly) for a yearly purchase
+              // made the server validate the wrong product.
+              productId: purchase.productID,
             );
             if (!mounted) continue;
             final messenger = ScaffoldMessenger.maybeOf(context);
@@ -1174,7 +1215,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (_isOpeningPlayStore) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     setState(() => _isOpeningPlayStore = true);
-    final url = PlayBillingService.instance.subscriptionCenterUrlFor(_tier);
+    final url = PlayBillingService.instance
+        .subscriptionCenterUrlFor(_tier, cycle: _selectedCycle);
     try {
       final opened = await launchUrl(
         Uri.parse(url),
@@ -2371,7 +2413,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   /// VAT-inclusive charge. The store is the charge truth; the operator must
   /// align the Play base plan.
   Widget _buildDivergenceNotice(ThemeController theme) {
-    final product = _products[_tier];
+    final product = _playProductFor(BillingCycle.monthly);
     final admin = _adminFallbackPrice ?? 0;
     final message = product == null
         ? 'Play Console price unavailable != Admin pricing '
