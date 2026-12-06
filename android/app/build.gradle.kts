@@ -72,14 +72,14 @@ android {
         // Current Google Play requirement (as of Aug 31 2026) for new apps
         // and updates: target Android 16 (API level 36). Already satisfied.
         targetSdk = 36
-        // Version code 31 + version name 4.2.31: each Play Console re-upload
+        // Version code 32 + version name 4.2.32: each Play Console re-upload
         // requires a strictly higher version code integer than the previous
-        // build (v4.2.30 / code 30) for acceptance — and the forced
+        // build (v4.2.31 / code 31) for acceptance — and the forced
         // update gate only fires when the published build carries a higher
         // versionCode than the installed one. Kept in sync with the pubspec
-        // `version: 4.2.31+31` line.
-        versionCode = 31
-        versionName = "4.2.31"
+        // `version: 4.2.32+32` line.
+        versionCode = 32
+        versionName = "4.2.32"
     }
 
     // ---------- Signing configuration ----------
